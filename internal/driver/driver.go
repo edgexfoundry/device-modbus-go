@@ -555,7 +555,8 @@ type SplitGroupResponse struct {
 // the original request index, the command request, and the corresponding data slice.
 func splitGroupReadResponse(data []byte, group DeviceAddressRange, reqsMeta []ReqWithMeta) ([]SplitGroupResponse, error) {
 	results := make([]SplitGroupResponse, 0, group.endIdx-group.startIdx+1)
-	offset := uint16(0)
+	byteOffset := uint16(0)
+	bitOffset := uint16(0)
 
 	for k := group.startIdx; k <= group.endIdx; k++ {
 		meta := reqsMeta[k]
@@ -564,29 +565,57 @@ func splitGroupReadResponse(data []byte, group DeviceAddressRange, reqsMeta []Re
 			return nil, err
 		}
 
-		var byteLen uint16
-		if cmdInfo.PrimaryTable == HOLDING_REGISTERS || cmdInfo.PrimaryTable == INPUT_REGISTERS {
-			byteLen = cmdInfo.Length * 2
+		var reqData []byte
+		if cmdInfo.PrimaryTable == COILS || cmdInfo.PrimaryTable == DISCRETES_INPUT || cmdInfo.PrimaryTable == DISCRETE_INPUTS {
+			// Modbus returns coils and discrete inputs packed, least significant bit first.
+			reqData, bitOffset, err = unpackReadBits(data, bitOffset, cmdInfo.Length)
+			if err != nil {
+				return nil, err
+			}
+			// A single-bit resource keeps its value where TransformDataBytesToResult
+			// looks: bit BitAddress of the returned byte. Quantity 1 from the device
+			// itself is only bit 0, so this shift applies to addresses such as 10.03.
+			if cmdInfo.Length == 1 && cmdInfo.BitAddress%8 != 0 && len(reqData) > 0 && reqData[0]&1 != 0 {
+				reqData[0] = 1 << (cmdInfo.BitAddress % 8)
+			}
 		} else {
-			byteLen = cmdInfo.Length
+			byteLen := cmdInfo.Length * 2
+			dataEnd := byteOffset + byteLen
+			if int(dataEnd) > len(data) {
+				return nil, fmt.Errorf("data out of range for split: need %d bytes but only have %d", dataEnd, len(data))
+			}
+			reqData = make([]byte, byteLen)
+			copy(reqData, data[byteOffset:dataEnd])
+			byteOffset = dataEnd
 		}
-
-		dataStart := offset
-		dataEnd := offset + byteLen
-		if int(dataEnd) > len(data) {
-			return nil, fmt.Errorf("data out of range for split: need %d bytes but only have %d", dataEnd, len(data))
-		}
-
-		reqData := make([]byte, byteLen)
-		copy(reqData, data[dataStart:dataEnd])
 
 		results = append(results, SplitGroupResponse{
 			OriginalIdx: meta.idx,
 			Request:     meta.req,
 			Data:        reqData,
 		})
-		offset += byteLen
 	}
 
 	return results, nil
+}
+
+// unpackReadBits copies bitCount bits starting at bitOffset into a single-read layout:
+// one byte per eight bits, with the first extracted bit in the least significant bit.
+func unpackReadBits(data []byte, bitOffset uint16, bitCount uint16) ([]byte, uint16, error) {
+	if bitCount == 0 {
+		return nil, bitOffset, fmt.Errorf("data out of range for split: bit count is 0")
+	}
+	endBit := bitOffset + bitCount
+	needBytes := (int(endBit) + 7) / 8
+	if needBytes > len(data) {
+		return nil, bitOffset, fmt.Errorf("data out of range for split: need %d bytes but only have %d", needBytes, len(data))
+	}
+	reqData := make([]byte, (bitCount+7)/8)
+	for b := uint16(0); b < bitCount; b++ {
+		src := bitOffset + b
+		if data[src/8]&(1<<(src%8)) != 0 {
+			reqData[b/8] |= 1 << (b % 8)
+		}
+	}
+	return reqData, endBit, nil
 }
