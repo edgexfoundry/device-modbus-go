@@ -31,6 +31,12 @@
 
 ### 🐛 Bug Fixes
 
+- Grouped coil and discrete-input reads unpack one bit per address.
+  `ReadCoils` and `ReadDiscreteInputs` return `ceil(quantity/8)` bytes.
+  Treating each address as one byte made every block of two or more
+  contiguous coils fail with `data out of range`. A single-bit value is
+  placed at `BitAddress` so bool resources such as `10.03` still match
+  `TransformDataBytesToResult`.
 - Synchronize device endpoint tracking, updates, and removals with active
   commands. Track devices already present in metadata during initialization.
 - Rebuild device clients when their endpoint or `SharedConnection` setting

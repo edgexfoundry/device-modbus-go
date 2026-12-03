@@ -5,8 +5,11 @@ import (
 	"testing"
 
 	sdkModel "github.com/edgexfoundry/device-sdk-go/v4/pkg/models"
+	"github.com/edgexfoundry/go-mod-core-contracts/v4/clients/logger"
 	"github.com/edgexfoundry/go-mod-core-contracts/v4/common"
+	"github.com/edgexfoundry/go-mod-core-contracts/v4/models"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAggregateReadRequests_SingleGroup(t *testing.T) {
@@ -312,26 +315,153 @@ func TestSplitGroupReadResponse_PreservesOriginalIndex(t *testing.T) {
 	assert.Equal(t, []byte{0x00, 0x0C}, results[1].Data)
 }
 
+type stubDeviceClient struct {
+	data   []byte
+	length uint16
+}
+
+func (s *stubDeviceClient) OpenConnection() error { return nil }
+
+func (s *stubDeviceClient) CloseConnection() error { return nil }
+
+func (s *stubDeviceClient) GetValue(commandInfo interface{}) ([]byte, error) {
+	s.length = commandInfo.(*CommandInfo).Length
+	return s.data, nil
+}
+
+func (s *stubDeviceClient) SetValue(commandInfo interface{}, value []byte) error { return nil }
+
+func TestHandleReadCommands_GroupedCoilsUsePackedBits(t *testing.T) {
+	stub := &stubDeviceClient{data: []byte{0x02}} // coil 0 off, coil 1 on
+	prev := driver
+	d := &Driver{
+		Logger:              logger.NewMockClient(),
+		addressMap:          make(map[string]chan bool),
+		workingAddressCount: make(map[string]int),
+		clientMap: map[string]DeviceClient{
+			"modbus-tcp:127.0.0.1:502:1": stub,
+		},
+	}
+	driver = d
+	t.Cleanup(func() { driver = prev })
+
+	reqs := []sdkModel.CommandRequest{
+		mockBoolCommandRequest(COILS, 0),
+		mockBoolCommandRequest(COILS, 1),
+	}
+	protocols := map[string]models.ProtocolProperties{
+		ProtocolTCP: {
+			Address:     "127.0.0.1",
+			Port:        502,
+			UnitID:      1,
+			Timeout:     "1s",
+			IdleTimeout: "-1s",
+		},
+	}
+
+	responses, err := d.HandleReadCommands("meter", protocols, reqs)
+	require.NoError(t, err)
+	require.Len(t, responses, 2)
+	assert.Equal(t, uint16(2), stub.length)
+
+	v0, err := responses[0].BoolValue()
+	require.NoError(t, err)
+	v1, err := responses[1].BoolValue()
+	require.NoError(t, err)
+	assert.False(t, v0)
+	assert.True(t, v1)
+}
+
+func TestSplitGroupReadResponse_PackedCoils(t *testing.T) {
+	reqs := make([]sdkModel.CommandRequest, 10)
+	for i := range reqs {
+		reqs[i] = mockBoolCommandRequest(COILS, uint16(i))
+	}
+	reqsMeta, groups, err := aggregateReadRequests(reqs)
+	assert.NoError(t, err)
+	assert.Len(t, groups, 1)
+	assert.Equal(t, uint16(10), groups[0].totalLen)
+
+	// Quantity 10 is packed into two bytes. Coils 0 and 9 are on.
+	data := []byte{0x01, 0x02}
+
+	results, err := splitGroupReadResponse(data, groups[0], reqsMeta)
+	assert.NoError(t, err)
+	assert.Len(t, results, 10)
+	assert.Equal(t, []byte{0x01}, results[0].Data)
+	assert.Equal(t, []byte{0x00}, results[1].Data)
+	assert.Equal(t, []byte{0x01}, results[9].Data)
+}
+
 func TestSplitGroupReadResponse_CoilsAndDiscreteInputs(t *testing.T) {
-	// Setup: COILS (1 bit per register, packed into bytes)
 	reqs := []sdkModel.CommandRequest{
 		mockBoolCommandRequest(COILS, 0),
 		mockBoolCommandRequest(COILS, 1),
 	}
 	reqsMeta, groups, err := aggregateReadRequests(reqs)
 	assert.NoError(t, err)
-	// Bool requests have length 1 each
 	assert.Len(t, groups, 1)
 
-	// For COILS/DISCRETE_INPUTS, byteLen = cmdInfo.Length (not * 2)
-	// Each bool request has length 1, so byteLen = 1
-	data := []byte{0x01, 0x00} // First coil on, second off
+	// ReadCoils(quantity=2) returns one packed byte, not one byte per coil.
+	data := []byte{0x01} // First coil on, second off
 
 	results, err := splitGroupReadResponse(data, groups[0], reqsMeta)
 	assert.NoError(t, err)
 	assert.Len(t, results, 2)
 	assert.Equal(t, []byte{0x01}, results[0].Data)
 	assert.Equal(t, []byte{0x00}, results[1].Data)
+}
+
+func TestSplitGroupReadResponse_NineDiscreteInputsPackedAcrossBytes(t *testing.T) {
+	reqs := make([]sdkModel.CommandRequest, 9)
+	for i := range reqs {
+		reqs[i] = mockBoolCommandRequest(DISCRETE_INPUTS, uint16(i))
+	}
+	reqsMeta, groups, err := aggregateReadRequests(reqs)
+	assert.NoError(t, err)
+	assert.Len(t, groups, 1)
+	assert.Equal(t, uint16(9), groups[0].totalLen)
+
+	// Bits 0-7 in the first byte, bit 0 of the second byte is address 8.
+	data := []byte{0x81, 0x01} // 0 and 7 on; 8 on; the rest off
+
+	results, err := splitGroupReadResponse(data, groups[0], reqsMeta)
+	assert.NoError(t, err)
+	assert.Len(t, results, 9)
+	assert.Equal(t, []byte{0x01}, results[0].Data)
+	assert.Equal(t, []byte{0x00}, results[1].Data)
+	assert.Equal(t, []byte{0x01}, results[7].Data)
+	assert.Equal(t, []byte{0x01}, results[8].Data)
+}
+
+func TestSplitGroupReadResponse_PackedCoilBitAddress(t *testing.T) {
+	req := mockBoolCommandRequest(COILS, 0)
+	req.Attributes[STARTING_ADDRESS] = 10.03
+	reqsMeta, groups, err := aggregateReadRequests([]sdkModel.CommandRequest{req})
+	assert.NoError(t, err)
+	assert.Len(t, groups, 1)
+
+	results, err := splitGroupReadResponse([]byte{0x01}, groups[0], reqsMeta)
+	assert.NoError(t, err)
+	assert.Equal(t, []byte{0x08}, results[0].Data)
+
+	off, err := splitGroupReadResponse([]byte{0x00}, groups[0], reqsMeta)
+	assert.NoError(t, err)
+	assert.Equal(t, []byte{0x00}, off[0].Data)
+}
+
+func TestSplitGroupReadResponse_PackedCoilsRejectShortBuffer(t *testing.T) {
+	reqs := []sdkModel.CommandRequest{
+		mockBoolCommandRequest(COILS, 0),
+		mockBoolCommandRequest(COILS, 1),
+	}
+	reqsMeta, groups, err := aggregateReadRequests(reqs)
+	assert.NoError(t, err)
+	assert.Len(t, groups, 1)
+
+	_, err = splitGroupReadResponse([]byte{}, groups[0], reqsMeta)
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "data out of range")
 }
 
 func TestSplitGroupReadResponse_EmptyData(t *testing.T) {
