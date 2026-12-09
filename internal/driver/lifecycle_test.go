@@ -307,14 +307,14 @@ func TestConcurrentDeviceLifecycle(t *testing.T) {
 	start := make(chan struct{})
 	errs := make(chan error, 24)
 	var wg sync.WaitGroup
-	for i := range 24 {
+	for i := range byte(24) {
 		wg.Add(1)
-		go func(i int) {
+		go func(i byte) {
 			defer wg.Done()
 			<-start
 			name := fmt.Sprintf("device-%d", i)
 			for j := range 10 {
-				protocols := tcpProtocols(srv, byte(i+1), j%2 == 0)
+				protocols := tcpProtocols(srv, i+1, j%2 == 0)
 				protocols[ProtocolTCP][Address] = fmt.Sprintf("192.0.2.%d", i+1)
 				if err := d.AddDevice(name, protocols, models.Unlocked); err != nil {
 					errs <- err

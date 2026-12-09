@@ -373,9 +373,9 @@ func TestHandleReadCommands_GroupedCoilsUsePackedBits(t *testing.T) {
 }
 
 func TestSplitGroupReadResponse_PackedCoils(t *testing.T) {
-	reqs := make([]sdkModel.CommandRequest, 10)
-	for i := range reqs {
-		reqs[i] = mockBoolCommandRequest(COILS, uint16(i))
+	reqs := make([]sdkModel.CommandRequest, 0, 10)
+	for i := range uint16(10) {
+		reqs = append(reqs, mockBoolCommandRequest(COILS, i))
 	}
 	reqsMeta, groups, err := aggregateReadRequests(reqs)
 	assert.NoError(t, err)
@@ -413,9 +413,9 @@ func TestSplitGroupReadResponse_CoilsAndDiscreteInputs(t *testing.T) {
 }
 
 func TestSplitGroupReadResponse_NineDiscreteInputsPackedAcrossBytes(t *testing.T) {
-	reqs := make([]sdkModel.CommandRequest, 9)
-	for i := range reqs {
-		reqs[i] = mockBoolCommandRequest(DISCRETE_INPUTS, uint16(i))
+	reqs := make([]sdkModel.CommandRequest, 0, 9)
+	for i := range uint16(9) {
+		reqs = append(reqs, mockBoolCommandRequest(DISCRETE_INPUTS, i))
 	}
 	reqsMeta, groups, err := aggregateReadRequests(reqs)
 	assert.NoError(t, err)
