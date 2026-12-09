@@ -72,6 +72,9 @@ https://github.com/google/uuid/blob/master/LICENSE
 github.com/OneOfOne/xxhash (Apache 2.0) https://github.com/OneOfOne/xxhash
 https://github.com/OneOfOne/xxhash/blob/master/LICENCE
 
+github.com/cespare/xxhash/v2 (MIT) https://github.com/cespare/xxhash
+https://github.com/cespare/xxhash/blob/main/LICENSE.txt
+
 hashicorp/consul/api (Mozilla Public License 2.0) https://github.com/hashicorp/consul/api
 https://github.com/hashicorp/consul/blob/master/LICENSE
 
@@ -346,6 +349,9 @@ github.com/muhlemmer/gu  (Unspecified) https://github.com/muhlemmer/gu
 https://github.com/muhlemmer/gu/blob/main/LICENSE
 
 github.com/oklog/ulid (Apache-2.0) https://github.com/oklog/ulid
+https://github.com/oklog/ulid/blob/main/LICENSE
+
+github.com/oklog/ulid/v2 (Apache-2.0) https://github.com/oklog/ulid
 https://github.com/oklog/ulid/blob/main/LICENSE
 
 github.com/opentracing/opentracing-go (Apache-2.0) https://github.com/opentracing/opentracing-go
