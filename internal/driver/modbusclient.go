@@ -47,7 +47,7 @@ type ModbusClient struct {
 
 func (c *ModbusClient) OpenConnection() error {
 	if c.closed.Load() {
-		return fmt.Errorf("Modbus client is closed")
+		return errors.New("modbus client is closed")
 	}
 	if err := c.ctx.Err(); err != nil {
 		return err
@@ -126,7 +126,7 @@ func (c *ModbusClient) GetValue(commandInfo interface{}) ([]byte, error) {
 	c.ioMutex.Lock()
 	defer c.ioMutex.Unlock()
 	if c.closed.Load() {
-		return nil, fmt.Errorf("Modbus client is closed")
+		return nil, errors.New("modbus client is closed")
 	}
 	if err := c.ctx.Err(); err != nil {
 		return nil, err
@@ -172,7 +172,7 @@ func (c *ModbusClient) SetValue(commandInfo interface{}, value []byte) error {
 	c.ioMutex.Lock()
 	defer c.ioMutex.Unlock()
 	if c.closed.Load() {
-		return fmt.Errorf("Modbus client is closed")
+		return errors.New("modbus client is closed")
 	}
 	if err := c.ctx.Err(); err != nil {
 		return err
