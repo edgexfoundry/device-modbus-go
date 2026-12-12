@@ -52,3 +52,33 @@ func TestWordAndBytesSwap32BitDataBytes(t *testing.T) {
 		t.Fatalf("Failed to swap bytes and words for 32 bits!")
 	}
 }
+
+func TestSwapStringDataBytes(t *testing.T) {
+	tests := []struct {
+		name       string
+		dataBytes  []byte
+		isByteSwap bool
+		isWordSwap bool
+		expected   []byte
+	}{
+		{"no swap", []byte("ABCDEF"), false, false, []byte("ABCDEF")},
+		{"byte swap", []byte("BADCFE"), true, false, []byte("ABCDEF")},
+		{"word swap", []byte("CDABEF"), false, true, []byte("ABCDEF")},
+		{"byte and word swap", []byte("DCBAFE"), true, true, []byte("ABCDEF")},
+		{"byte swap keeps odd trailing byte", []byte("BAC"), true, false, []byte("ABC")},
+		{"word swap of a single register", []byte("AB"), false, true, []byte("AB")},
+		{"empty", []byte{}, true, true, []byte{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			original := append([]byte(nil), tt.dataBytes...)
+			result := swapStringDataBytes(tt.dataBytes, tt.isByteSwap, tt.isWordSwap)
+			if string(result) != string(tt.expected) {
+				t.Fatalf("expected %q, got %q", tt.expected, result)
+			}
+			if string(tt.dataBytes) != string(original) {
+				t.Fatalf("input was modified: %q", tt.dataBytes)
+			}
+		})
+	}
+}
