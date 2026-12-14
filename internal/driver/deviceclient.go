@@ -221,7 +221,8 @@ func TransformDataBytesToResult(req *models.CommandRequest, dataBytes []byte, co
 			res = true
 		}
 	case common.ValueTypeString:
-		res = string(bytes.Trim(dataBytes, string(rune(0))))
+		stringBytes := swapStringDataBytes(dataBytes, commandInfo.IsByteSwap, commandInfo.IsWordSwap)
+		res = string(bytes.Trim(stringBytes, string(rune(0))))
 	default:
 		return nil, fmt.Errorf("return result fail, none supported value type: %v", commandInfo.ValueType)
 	}
@@ -324,6 +325,7 @@ func TransformCommandValueToDataBytes(commandInfo *CommandInfo, value *models.Co
 		} else {
 			dataBytes = []byte(oriStr)
 		}
+		dataBytes = swapStringDataBytes(dataBytes, commandInfo.IsByteSwap, commandInfo.IsWordSwap)
 	}
 	driver.Logger.Debugf("Transfer CommandValue to dataBytes for write command, %v, %v", commandInfo.ValueType, dataBytes)
 	return dataBytes, err

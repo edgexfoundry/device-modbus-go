@@ -1294,3 +1294,73 @@ func TestTransformCommandValueToDataBytesWithByteAndWordSwap_FLOAT32(t *testing.
 
 	assert.ElementsMatch(t, expected, dataBytes)
 }
+
+func newStringSwapCommandRequest(isByteSwap bool, isWordSwap bool) models.CommandRequest {
+	return models.CommandRequest{
+		DeviceResourceName: "label",
+		Type:               common.ValueTypeString,
+		Attributes: map[string]interface{}{
+			PRIMARY_TABLE:        HOLDING_REGISTERS,
+			STARTING_ADDRESS:     10,
+			STRING_REGISTER_SIZE: 3,
+			IS_BYTE_SWAP:         isByteSwap,
+			IS_WORD_SWAP:         isWordSwap,
+		},
+	}
+}
+
+func TestTransformDataBytesToResult_STRING_Swaps(t *testing.T) {
+	tests := []struct {
+		name       string
+		isByteSwap bool
+		isWordSwap bool
+		dataBytes  []byte
+	}{
+		{"no swap", false, false, []byte{'A', 'B', 'C', 'D', 'E', 0}},
+		{"byte swap", true, false, []byte{'B', 'A', 'D', 'C', 0, 'E'}},
+		{"word swap", false, true, []byte{'C', 'D', 'A', 'B', 'E', 0}},
+		{"byte and word swap", true, true, []byte{'D', 'C', 'B', 'A', 0, 'E'}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := newStringSwapCommandRequest(tt.isByteSwap, tt.isWordSwap)
+			commandInfo, err := createCommandInfo(&req)
+			require.NoError(t, err)
+
+			result, err := TransformDataBytesToResult(&req, tt.dataBytes, commandInfo)
+			require.NoError(t, err)
+
+			value, err := result.StringValue()
+			require.NoError(t, err)
+			assert.Equal(t, "ABCDE", value)
+		})
+	}
+}
+
+func TestTransformCommandValueToDataBytes_STRING_Swaps(t *testing.T) {
+	tests := []struct {
+		name       string
+		isByteSwap bool
+		isWordSwap bool
+		expected   []byte
+	}{
+		{"no swap", false, false, []byte{'A', 'B', 'C', 'D', 'E', 0}},
+		{"byte swap", true, false, []byte{'B', 'A', 'D', 'C', 0, 'E'}},
+		{"word swap", false, true, []byte{'C', 'D', 'A', 'B', 'E', 0}},
+		{"byte and word swap", true, true, []byte{'D', 'C', 'B', 'A', 0, 'E'}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := newStringSwapCommandRequest(tt.isByteSwap, tt.isWordSwap)
+			commandInfo, err := createCommandInfo(&req)
+			require.NoError(t, err)
+			val, err := models.NewCommandValue(req.DeviceResourceName, common.ValueTypeString, "ABCDE")
+			require.NoError(t, err)
+
+			dataBytes, err := TransformCommandValueToDataBytes(commandInfo, val)
+			require.NoError(t, err)
+
+			assert.Equal(t, tt.expected, dataBytes)
+		})
+	}
+}

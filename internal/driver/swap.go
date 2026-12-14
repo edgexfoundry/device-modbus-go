@@ -35,3 +35,30 @@ func swap32BitDataBytes(dataBytes []byte, isByteSwap bool, isWordSwap bool) []by
 
 	return newDataBytes
 }
+
+// swapStringDataBytes reorders the bytes of a string read from or written to registers.
+// isByteSwap swaps the two bytes inside each 16-bit register, and isWordSwap swaps each
+// pair of registers, the same way swap32BitDataBytes does for 32-bit values. A trailing
+// register without a partner is left in place by the word swap.
+func swapStringDataBytes(dataBytes []byte, isByteSwap bool, isWordSwap bool) []byte {
+	if !isByteSwap && !isWordSwap {
+		return dataBytes
+	}
+
+	newDataBytes := make([]byte, len(dataBytes))
+	copy(newDataBytes, dataBytes)
+
+	if isByteSwap {
+		for i := 0; i+1 < len(newDataBytes); i += 2 {
+			newDataBytes[i], newDataBytes[i+1] = newDataBytes[i+1], newDataBytes[i]
+		}
+	}
+	if isWordSwap {
+		for i := 0; i+3 < len(newDataBytes); i += 4 {
+			newDataBytes[i], newDataBytes[i+2] = newDataBytes[i+2], newDataBytes[i]
+			newDataBytes[i+1], newDataBytes[i+3] = newDataBytes[i+3], newDataBytes[i+1]
+		}
+	}
+
+	return newDataBytes
+}
