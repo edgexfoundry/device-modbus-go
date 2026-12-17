@@ -8,9 +8,12 @@ concurrency:
 jobs:
   make-test:
     uses: edgexfoundry/edgex-global-pipelines/.github/workflows/go-make-test.yml@stable
+    secrets: inherit
     permissions:
       contents: read
+      id-token: write
   docker-build:
     uses: edgexfoundry/edgex-global-pipelines/.github/workflows/go-docker-build.yml@stable
     permissions:
       contents: read
+      packages: write
