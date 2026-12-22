@@ -299,6 +299,12 @@ func TransformCommandValueToDataBytes(commandInfo *CommandInfo, value *models.Co
 			if err != nil {
 				return dataBytes, err
 			}
+		case common.ValueTypeInt32:
+			dataBytes, err = getBinaryData(int32(val))
+			if err != nil {
+				return dataBytes, err
+			}
+			dataBytes = swap32BitDataBytes(dataBytes, commandInfo.IsByteSwap, commandInfo.IsWordSwap)
 		case common.ValueTypeUint32:
 			dataBytes, err = getBinaryData(uint32(val))
 			if err != nil {
