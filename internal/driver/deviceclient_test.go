@@ -811,6 +811,57 @@ func TestTransformCommandValueToDataBytes_ValueType_FLOAT64_RawType_UINT16(t *te
 	assert.ElementsMatch(t, expected, dataBytes)
 }
 
+func TestTransformCommandValueToDataBytes_ValueType_FLOAT64_RawType_INT32(t *testing.T) {
+	req := models.CommandRequest{
+		DeviceResourceName: "set_power",
+		Type:               common.ValueTypeFloat64,
+		Attributes: map[string]interface{}{
+			PRIMARY_TABLE:    HOLDING_REGISTERS,
+			STARTING_ADDRESS: 1200,
+			RAW_TYPE:         INT32,
+		},
+	}
+	commandInfo, err := createCommandInfo(&req)
+	require.NoError(t, err)
+	val, err := models.NewCommandValue(req.DeviceResourceName, common.ValueTypeFloat64, float64(-100000))
+	require.NoError(t, err)
+	dataBytes, err := TransformCommandValueToDataBytes(commandInfo, val)
+	require.NoError(t, err)
+	assert.Equal(t, []byte{0xff, 0xfe, 0x79, 0x60}, dataBytes)
+
+	commandValue, err := TransformDataBytesToResult(&req, dataBytes, commandInfo)
+	require.NoError(t, err)
+	result, err := commandValue.Float64Value()
+	require.NoError(t, err)
+	assert.Equal(t, float64(-100000), result)
+}
+
+func TestTransformCommandValueToDataBytes_ValueType_FLOAT64_RawType_INT32_WordSwap(t *testing.T) {
+	req := models.CommandRequest{
+		DeviceResourceName: "set_power",
+		Type:               common.ValueTypeFloat64,
+		Attributes: map[string]interface{}{
+			PRIMARY_TABLE:    HOLDING_REGISTERS,
+			STARTING_ADDRESS: 1200,
+			RAW_TYPE:         INT32,
+			IS_WORD_SWAP:     true,
+		},
+	}
+	commandInfo, err := createCommandInfo(&req)
+	require.NoError(t, err)
+	val, err := models.NewCommandValue(req.DeviceResourceName, common.ValueTypeFloat64, float64(-100000))
+	require.NoError(t, err)
+	dataBytes, err := TransformCommandValueToDataBytes(commandInfo, val)
+	require.NoError(t, err)
+	assert.Equal(t, []byte{0x79, 0x60, 0xff, 0xfe}, dataBytes)
+
+	commandValue, err := TransformDataBytesToResult(&req, dataBytes, commandInfo)
+	require.NoError(t, err)
+	result, err := commandValue.Float64Value()
+	require.NoError(t, err)
+	assert.Equal(t, float64(-100000), result)
+}
+
 func TestTransformCommandValueToDataBytes_ValueType_FLOAT64_RawType_UINT32_WordSwap(t *testing.T) {
 	req := models.CommandRequest{
 		DeviceResourceName: "light",

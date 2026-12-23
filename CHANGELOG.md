@@ -31,6 +31,12 @@
 
 ### 🐛 Bug Fixes
 
+- Convert `valueType` `Float64` with `rawType` `Int32` on write. The read
+  path already casts the signed 32-bit register value to Float64. The write
+  path left the IEEE-754 bytes in place, so a scaled setpoint such as
+  `-100000` was sent as `00 00 00 00`. The write now stores `int32(value)`
+  and applies the same 32-bit byte and word swap as the read.
+  ([#730](https://github.com/edgexfoundry/device-modbus-go/issues/730))
 - Grouped coil and discrete-input reads unpack one bit per address.
   `ReadCoils` and `ReadDiscreteInputs` return `ceil(quantity/8)` bytes.
   Treating each address as one byte made every block of two or more
